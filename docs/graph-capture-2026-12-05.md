@@ -90,7 +90,15 @@ branch (see below).
   test asserting captured batches `[1, 2]`.
 - A second local clip (`query_to_cars.wav`, 48 kHz) still transcribes empty on
   both eager and graph, so it only confirms graph/eager agreement, not
-  multilingual correctness. FLEURS multilingual clips remain a follow-up.
+  multilingual correctness.
+- **FLEURS `en_us` 10.56 s clip** (parquet audio decoded with soundfile, without
+  torchcodec): full 31-window run, eager and graph produced the identical text
+  `However, due to the slow communication channels, styles in the West could lag
+  behind by twenty five to thirty years`, closely matching the FLEURS reference.
+  Steady windows were 0.080–0.091 s eager vs 0.022–0.033 s graph. The remaining
+  locales (de_de/ja_jp/cmn_hans_cn) could not be downloaded from the mirror
+  within this session and remain a follow-up. Script:
+  `scripts/graph_capture/fleurs_graph_check.py`.
 
 ## Code changes
 
