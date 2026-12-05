@@ -15,15 +15,17 @@ XPU already has a recipe. Do not duplicate those paths.
 
 ## Where things stand (2026-12-05)
 
-- **#4445 is approved and clean; the follow-up comments are fixed locally.**
-  `ping1jing2` approved at `d94f0a9e` on 2026-11-24, all 30 checks are green and
-  GitHub reports `mergeable_state=clean`. `Ratish1` then left three follow-up
-  comments; all three are addressed in the working tree, not committed or pushed
-  yet. What changed and why: [docs/review-2026-12-05.md](docs/review-2026-12-05.md).
-- **#4381 has one approval and one change request.** `ping1jing2` approved at
-  `5234a42d` on 2026-11-24; `charliechenye` requested changes on 2026-12-04.
-  Both comments (scope the session limits to NPU, exercise the real
-  `has_device_streams` predicate) are fixed in the working tree, not pushed yet.
+- **#4445's follow-up comments are fixed and pushed; the push dismissed its
+  approval.** `ping1jing2` approved at `d94f0a9e` on 2026-11-24, all 30 checks
+  were green and GitHub reported `mergeable_state=clean`. `Ratish1` then left
+  three follow-up comments; all three are addressed in `78adf6b`, pushed
+  2026-12-05, which reset the approval. It needs one more approve. What changed
+  and why: [docs/review-2026-12-05.md](docs/review-2026-12-05.md).
+- **#4381 has one change request.** `ping1jing2` approved at `5234a42d` on
+  2026-11-24; `charliechenye` requested changes on 2026-12-04. Both comments
+  (scope the session limits to NPU, exercise the real `has_device_streams`
+  predicate) are fixed in `1d3a17e`, pushed 2026-12-05; the push also dismissed
+  the older approval, and the change request still stands.
 - **The only red check on #4381 is `omni-ci-gate`** ("No CI label found");
   `lint`, quality and docs are green. The 2026-12-04 09:26 CPU/XPU/Omni runs
   ended in `startup_failure` with zero jobs.
@@ -47,7 +49,7 @@ The same 64 GiB pod also finished the remaining issue work:
 
 Pinned stack: CANN 9.2.1, Python 3.11.18, torch 2.9.0+cpu, torch_npu 2.9.0, sglang 0.5.23 (source install with `pyproject_npu.toml`), sglang-omni `3b73fdf38` on fork branch `feat/nemotron35-asr-npu`, transformers 5.19.0, triton-ascend 3.2.0.
 
-Two code changes are on `feat/nemotron35-asr-npu`, rebased onto `main` `e698f755` as `81c68c20`: NPU streaming must synchronize through `has_device_streams`, and the realtime adapter must raise the shared audio-session `SessionLimits` (300 s operation timeout, 64 pending chunks) on NPU only. The NPU example config, docs and unit tests are in the same commit. PR (ready for review): [#4381](https://github.com/sgl-project/sglang-omni/pull/4381). `tests/unit_test/nemotron3_5_asr`: 59 passed, 5 skipped (re-run after the round-2 fixes). The pushed head is still `5234a42d`; the [review round 1](docs/review-2026-11-24.md) and [round 2](docs/review-2026-12-05.md) fixes are on top, with round 2 uncommitted.
+Two code changes are on `feat/nemotron35-asr-npu`, rebased onto `main` `e698f755` as `81c68c20`: NPU streaming must synchronize through `has_device_streams`, and the realtime adapter must raise the shared audio-session `SessionLimits` (300 s operation timeout, 64 pending chunks) on NPU only. The NPU example config, docs and unit tests are in the same commit. PR (ready for review): [#4381](https://github.com/sgl-project/sglang-omni/pull/4381). `tests/unit_test/nemotron3_5_asr`: 59 passed, 5 skipped (re-run after the round-2 fixes). The pushed head is `1d3a17e`, which carries the [review round 2](docs/review-2026-12-05.md) fixes on top of the [round 1](docs/review-2026-11-24.md) head `5234a42d`.
 
 The official SGLang 0.5.23 NPU manifest targets CANN 9.1.0, Python 3.12 and torch/torch_npu 2.10; this pod's combination is a bring-up stack, not the upstream-validated one. Keep `TBE_PARALLEL_COMPILER=0`, `TBE_OP_PARALLEL_COMPILER=0` and `MAX_COMPILE_CORE_NUMBER=1` unless the kernel cache is prewarmed.
 
@@ -84,7 +86,7 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
 - PR: https://github.com/sgl-project/sglang-omni/pull/4381
   - Title: `[NPU] Nemotron 3.5 ASR: eager execution and realtime session limits`
   - Status: **open, mergeable, `blocked`** on the change request and the
-    `omni-ci-gate` label. Pushed head `5234a42d`, nine files. Approved by
+    `omni-ci-gate` label. Pushed head `1d3a17e`, nine files. Approved by
     `ping1jing2` on 2026-11-24; `charliechenye` requested changes on 2026-12-04.
   - Body: motivation, validation matrix (fp32/bf16), c1/c2/c4 eager numbers, capture result, limitations, checklist.
   - Review round 1 (2026-11-23): `cocoa-liu` asked for the cookbook command to be
@@ -94,7 +96,7 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
     https://github.com/sgl-project/sglang-omni/pull/4381#issuecomment-7126184231
   - Review round 2 (2026-12-04, `charliechenye`, `CHANGES_REQUESTED`): keep the
     session-limit increase off CUDA/XPU/CPU and exercise the real
-    `has_device_streams()` predicate. Both fixed locally; see
+    `has_device_streams()` predicate. Both fixed in `1d3a17e`; see
     [docs/review-2026-12-05.md](docs/review-2026-12-05.md).
   - Comment asking for CI approval/review: https://github.com/sgl-project/sglang-omni/pull/4381#issuecomment-7060270254
   - CI on `5234a42d`: 15 success, 10 skipped, 1 failure. The failure is
@@ -103,9 +105,10 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
     jobs.
 - Fix PR for the parity bug: https://github.com/sgl-project/sglang-omni/pull/4445
   - Title: `[Fix][NPU] Nemotron 3.5 ASR: keep the relative-position bias out of the torch_npu SDPA mask conversion`
-  - Status: **open, mergeable, `clean`**; approved by `ping1jing2` at
-    `d94f0a9e` on 2026-11-24, 30 checks green. Three files; the regression test
-    fails on the pre-fix path and passes on 910B4.
+  - Status: **open, mergeable**; approved by `ping1jing2` at `d94f0a9e` on
+    2026-11-24, 30 checks green; the 2026-12-05 push `78adf6b` dismissed the
+    approval. Three files; the regression test fails on the pre-fix path and
+    passes on 910B4.
   - Review round 1: `ping1jing2` asked for the `UPSTREAM.md` note to be rewritten
     as plain sentence-per-line prose. Addressed in `d94f0a9e`; consolidated reply:
     https://github.com/sgl-project/sglang-omni/pull/4445#issuecomment-7126183773
@@ -191,7 +194,7 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
 10. [open] Ask @ping1jing2 to confirm whether 910B4 (A2) results are enough or 910B3 validation is needed. Still unanswered after review round 1; raise it with the approval ping.
 11. [done] M1: evaluate `NemotronStreamingEncoderGraphRunner` + `NpuDeviceGraphBackend`; NPU capture fails in `AclmdlRICaptureEnd`, so the eager fallback is documented and capture is a separate change.
 12. [done] M1: measure streaming window latency and throughput at c1 and higher concurrency; record the SKU explicitly (910B4).
-13. [in progress] M2: add/extend device-sensitive tests, Ascend CI coverage if a runner is available, and land PR #4381 with results and limitations. Review round 1 addressed at `5234a42d`; round-2 fixes are uncommitted; 59 passed / 5 skipped on 910B4 plus `test_device.py` 12 passed; no NPU CI runner.
+13. [in progress] M2: add/extend device-sensitive tests, Ascend CI coverage if a runner is available, and land PR #4381 with results and limitations. Review round 1 addressed at `5234a42d`; round-2 fixes pushed as `1d3a17e`; 59 passed / 5 skipped on 910B4 plus `test_device.py` 12 passed; no NPU CI runner.
 14. [done] Re-run en/de/ja/zh parity after the #4385 fix: 16/16 transcripts on both paths, overall 0.196 fp32 (GGUF 0.136). Close M0 once PR #4445 lands.
 15. [done] Review round 1 (2026-11-23): answer all four review comments and fix the
     `isort` / `black-jupyter` lint failures. Verification and the reasoning behind
@@ -201,8 +204,8 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
     `attention_interface` with `position_bias`, strengthen the regression test,
     and replace the 5.13 `UPSTREAM.md` rule. All fixed and verified locally:
     [docs/review-2026-12-05.md](docs/review-2026-12-05.md).
-17. [open] Push the round-2 fixes, then ask `charliechenye` (#4381) and `Ratish1`
-    (#4445) to re-review. #4445's approval may be dismissed again by the push,
-    and #4381 still needs the `omni-ci-gate` label.
+17. [open] Ask `charliechenye` (#4381) and `Ratish1` (#4445) to re-review the
+    2026-12-05 pushes (`1d3a17e`, `78adf6b`). Both approvals were dismissed by
+    the push, and #4381 still needs the `omni-ci-gate` label.
 18. [open] After #4445 lands: close #4385 with the parity comment, and post the merge
     status on #4310.
