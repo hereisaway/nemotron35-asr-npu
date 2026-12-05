@@ -31,7 +31,7 @@ XPU already has a recipe. Do not duplicate those paths.
   ended in `startup_failure` with zero jobs.
 - **M0 is complete and in review.** PR [#4381](https://github.com/sgl-project/sglang-omni/pull/4381) covers eager execution and the realtime session limits (9 files). fp32 and bf16 are validated for offline, in-process streaming and server `/v1/realtime` on 1× 910B4; `tests/unit_test/nemotron3_5_asr` is 59 passed / 5 skipped and `tests/unit_test/utils/test_device.py` is 12 passed, re-run on 910B4 after the round-2 fixes.
 - **The parity bug is root-caused and fixed in review.** #4385 was the Transformers `sdpa_attention_forward` conversion of the model's relative-position bias into an all-masked boolean mask whenever `torch_npu` is importable. [PR #4445](https://github.com/sgl-project/sglang-omni/pull/4445) keeps the bias out of that conversion; all 16 FLEURS clips transcribe again and the corrected fp32 parity is 0.196 overall against the GGUF 0.136.
-- **M1 has a decision and numbers.** Eager streaming is ~0.07 s per 320 ms window from c1 to c4 (aggregate RTF 4.1x/7.9x/13.5x). NPU encoder graph capture is not enabled: SDPA attention creates an internal sub-stream, and with eager attention the full encoder still hits a host↔device copy during capture. That is a separate change, not a blocker for M0.
+- **M1 graph capture now works on torch_npu 2.10.** The 2026-12-05 re-test on torch 2.10.0 / torch_npu 2.10.0.post7 (CANN 9.2.1) captures the full encoder and the runner on batches 1–4: steady windows ~0.03 s vs ~0.09 s eager, identical transcripts. The old `107025` came from SDPA dispatching to legacy v1/v2 fusion attention; the old `107030` came from a device-scalar creation in Transformers' `eager_mask`. Keeping `sdpa` on the new stack avoids both. Details: [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md).
 - **Open items** are listed under [Next actions](#next-actions): push and
   re-review both round-2 fixes, the #4381 CI label, 910B3 confirmation, and
   graph capture as a separate change.
@@ -163,7 +163,7 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
 - [x] Finish server `/v1/realtime` validation on a host with more than the 8 GiB cgroup used in Step 0 — passed on a 64 GiB cgroup
 
 ### M1 — performance
-- [x] Decide: extend graph capture to NPU (new backend) or document eager fallback — capture fails in `AclmdlRICaptureEnd` (cross-stream); keep the eager fallback and track capture as a separate change
+- [x] Decide: extend graph capture to NPU — works on torch_npu 2.10 with `sdpa` attention; the 2.9-stack failures were the v1/v2 auxiliary stream (`107025`) and `eager_mask`'s device scalar (`107030`). Track the enablement PR as the remaining step.
 - [x] Measure streaming window / latency / throughput at c1 and higher concurrency — `logs/bench_fp32_c124.json`, ~0.07 s per 320 ms window, aggregate RTF 4.1x/7.9x/13.5x at c1/c2/c4
 - [x] Record SKU explicitly (910B3/A2 vs #2076's A3 reference) — every number is labelled 910B4 (A2, 32 GB HBM)
 
@@ -192,7 +192,7 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
 8. [done] File the HF/vendor Nemotron 3.5 inference bug upstream: #4385.
 9. [done] Add the native realtime lifecycle checks requested in #4310: interleaved sessions, disconnect/reconnect, cancellation during encoding, and slot reuse with different audio. Warm paths pass; cold-compile cancellation leaves a transient `session_open_timeout` documented in the report.
 10. [open] Ask @ping1jing2 to confirm whether 910B4 (A2) results are enough or 910B3 validation is needed. Still unanswered after review round 1; raise it with the approval ping.
-11. [done] M1: evaluate `NemotronStreamingEncoderGraphRunner` + `NpuDeviceGraphBackend`; NPU capture fails in `AclmdlRICaptureEnd`, so the eager fallback is documented and capture is a separate change.
+11. [done] M1: evaluate `NemotronStreamingEncoderGraphRunner` + `NpuDeviceGraphBackend`; capture failed on the 2.9 stack and now succeeds on torch_npu 2.10 with `sdpa` attention ([docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md)).
 12. [done] M1: measure streaming window latency and throughput at c1 and higher concurrency; record the SKU explicitly (910B4).
 13. [in progress] M2: add/extend device-sensitive tests, Ascend CI coverage if a runner is available, and land PR #4381 with results and limitations. Review round 1 addressed at `5234a42d`; round-2 fixes pushed as `1d3a17e`; 59 passed / 5 skipped on 910B4 plus `test_device.py` 12 passed; no NPU CI runner.
 14. [done] Re-run en/de/ja/zh parity after the #4385 fix: 16/16 transcripts on both paths, overall 0.196 fp32 (GGUF 0.136). Close M0 once PR #4445 lands.
@@ -209,3 +209,7 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
     the push, and #4381 still needs the `omni-ci-gate` label.
 18. [open] After #4445 lands: close #4385 with the parity comment, and post the merge
     status on #4310.
+19. [open] Open the graph-capture follow-up PR to sglang-omni (branch
+    `feat/nemotron35-asr-npu-graph`, commit `a4b6e27`): add `npu` to
+    `GRAPH_CAPTURE_DEVICE_TYPES` and pin NPU graph runs to `sdpa`. Rebase after
+    #4381/#4445 merge; see [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md).
