@@ -113,8 +113,9 @@ should be dropped once #4445 lands.
 
 ## Next steps
 
-1. Open the graph-capture PR against sglang-omni after #4381 and #4445 land;
-   rebase `a4b6e27` onto the merged branch and drop the local parity backport.
+1. Draft PR [#5013](https://github.com/sgl-project/sglang-omni/pull/5013) is open
+   and stacked on #4381. After #4381 and #4445 land, rebase the branch onto
+   main and drop the local parity backport.
 2. Add a unit test asserting `npu` is in `GRAPH_CAPTURE_DEVICE_TYPES` and that
    the runner forces `sdpa` on NPU (host-independent), plus an NPU-only test
    capturing batches 1..4.

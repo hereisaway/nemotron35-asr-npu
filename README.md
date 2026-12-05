@@ -209,7 +209,8 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
     the push, and #4381 still needs the `omni-ci-gate` label.
 18. [open] After #4445 lands: close #4385 with the parity comment, and post the merge
     status on #4310.
-19. [open] Open the graph-capture follow-up PR to sglang-omni (branch
-    `feat/nemotron35-asr-npu-graph`, commit `a4b6e27`): add `npu` to
-    `GRAPH_CAPTURE_DEVICE_TYPES` and pin NPU graph runs to `sdpa`. Rebase after
-    #4381/#4445 merge; see [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md).
+19. [open] Graph-capture follow-up: draft PR [#5013](https://github.com/sgl-project/sglang-omni/pull/5013)
+    (branch `feat/nemotron35-asr-npu-graph`, commits `a4b6e27`, `e7bbe0f`) adds
+    `npu` to `GRAPH_CAPTURE_DEVICE_TYPES` and pins NPU graph runs to `sdpa`.
+    Stacked on #4381; rebase and mark ready after #4381/#4445 merge. See
+    [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md).
