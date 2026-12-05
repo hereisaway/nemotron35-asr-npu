@@ -37,7 +37,7 @@ def build_chunks(waveform: np.ndarray, spec: dict) -> list[np.ndarray]:
     return chunks
 
 
-def run(use_graph: bool, batch: int, windows: int, audio: str, model: str) -> dict:
+def run(use_graph: bool, batch: int, windows: int, audio: str, model: str, dtype: str) -> dict:
     if use_graph:
         model_runner.GRAPH_CAPTURE_DEVICE_TYPES = frozenset(
             set(model_runner.GRAPH_CAPTURE_DEVICE_TYPES) | {"npu"}
@@ -47,7 +47,7 @@ def run(use_graph: bool, batch: int, windows: int, audio: str, model: str) -> di
         device="npu",
         enable_encoder_cuda_graph=use_graph,
         encoder_graph_max_batch_size=batch,
-        dtype="float32",
+        dtype=dtype,
         num_lookahead_tokens=3,
     )
     runner.configure_encoder_state_pool(batch)
@@ -80,9 +80,10 @@ def main() -> None:
     parser.add_argument("--windows", type=int, default=5)
     parser.add_argument("--audio", default="tests/data/query_to_draw.wav")
     parser.add_argument("--model", default=os.environ.get("NEMOTRON_MODEL_PATH"))
+    parser.add_argument("--dtype", default="float32", choices=["float32", "bfloat16"])
     args = parser.parse_args()
-    eager = run(False, args.batch, args.windows, args.audio, args.model)
-    graph = run(True, args.batch, args.windows, args.audio, args.model)
+    eager = run(False, args.batch, args.windows, args.audio, args.model, args.dtype)
+    graph = run(True, args.batch, args.windows, args.audio, args.model, args.dtype)
     print(json.dumps({"eager": eager, "graph": graph, "texts_match": eager.get("texts") == graph.get("texts")}, indent=2))
 
 
