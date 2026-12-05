@@ -91,14 +91,19 @@ branch (see below).
 - A second local clip (`query_to_cars.wav`, 48 kHz) still transcribes empty on
   both eager and graph, so it only confirms graph/eager agreement, not
   multilingual correctness.
-- **FLEURS `en_us` 10.56 s clip** (parquet audio decoded with soundfile, without
-  torchcodec): full 31-window run, eager and graph produced the identical text
-  `However, due to the slow communication channels, styles in the West could lag
-  behind by twenty five to thirty years`, closely matching the FLEURS reference.
-  Steady windows were 0.080–0.091 s eager vs 0.022–0.033 s graph. The remaining
-  locales (de_de/ja_jp/cmn_hans_cn) could not be downloaded from the mirror
-  within this session and remain a follow-up. Script:
-  `scripts/graph_capture/fleurs_graph_check.py`.
+- **FLEURS en/de/ja/zh** (first test clip per locale, full audio, parquet bytes
+  decoded with soundfile instead of torchcodec): graph and eager produced
+  **identical transcripts in all four locales**, each close to the FLEURS
+  reference. Steady windows were ~0.08–0.09 s eager vs ~0.022–0.032 s graph.
+
+  | Locale | Duration | Eager / graph text (identical) |
+  |---|---|---|
+  | en_us | 10.56 s | `However, due to the slow communication channels, styles in the West could lag behind by twenty five to thirty years` |
+  | de_de | 17.94 s | `Für die besten Aussichten auf Hongkong sollten Sie die Insel verlassen und zum gegenüberliegenden Ufer von Kovlun` |
+  | ja_jp | 10.44 s | `インターネットで敵体的環境コースについて検索するとおそらく現地企業の住所が出てくるでしょう` |
+  | cmn_hans_cn | 10.38 s | `这并不是告别, 这是一个偏章的结束, 也是新偏章的开始` |
+
+  Script: `scripts/graph_capture/fleurs_graph_check.py`.
 
 ## Code changes
 
