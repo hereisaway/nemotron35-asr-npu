@@ -111,6 +111,16 @@ equivalent of #4445's `position_bias` change so that the transcript can be used
 as a correctness check on this checkout. It is not part of the graph PR and
 should be dropped once #4445 lands.
 
+## PR status
+
+Draft PR [#5013](https://github.com/sgl-project/sglang-omni/pull/5013) was
+opened on 2026-12-06 against `sgl-project/sglang-omni@main`, head
+`hereisaway:feat/nemotron35-asr-npu-graph`. It is a draft because it is stacked
+on #4381; the diff shows 5 commits from that ancestry, and only the last two
+(`a4b6e27` enablement, `e7bbe0f` tests) belong to this work. The PR body states
+explicitly that it is **not** a fix for #4385 (fixed by #4445) or for the
+generic NPUGraph stream issue (Ascend/pytorch#199, Ascend/op-plugin#8).
+
 ## Next steps
 
 1. Draft PR [#5013](https://github.com/sgl-project/sglang-omni/pull/5013) is open

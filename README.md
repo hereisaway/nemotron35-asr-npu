@@ -116,6 +116,16 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
     `attention_interface` with `position_bias` for SDPA, compare SDPA with eager
     under a real mask, and replace the 5.13 `UPSTREAM.md` rule. All three fixed
     locally; see [docs/review-2026-12-05.md](docs/review-2026-12-05.md).
+- Graph-capture follow-up PR: https://github.com/sgl-project/sglang-omni/pull/5013
+  - Title: `[Perf][NPU] Nemotron 3.5 ASR: enable encoder graph capture on Ascend`
+  - Status: **open, draft** (2026-12-06), base `main`, head
+    `hereisaway:feat/nemotron35-asr-npu-graph`. Stacked on #4381: the PR diff
+    shows 5 commits because of that ancestry, only `a4b6e27` and `e7bbe0f` are
+    new. Explicitly **not** a fix for #4385 (that is #4445) or for the generic
+    NPUGraph stream issue (Ascend/pytorch#199, Ascend/op-plugin#8).
+  - Validation: fp32 c1/c2/c4 and bf16 c2 graph-vs-eager texts identical;
+    73 passed / 5 skipped on 910B4. Details and repro:
+    [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md).
 - Step 0 status comment: https://github.com/sgl-project/sglang-omni/issues/4310#issuecomment-7038594567
 - HF/vendor inference bug: https://github.com/sgl-project/sglang-omni/issues/4385
   - Title: `[Bug][Nemotron 3.5 ASR] HF/vendor path emits blank transcripts while the GGUF reference transcribes correctly`
