@@ -78,16 +78,33 @@ requires the #4445 parity fix; without it the vendored attention blanks the
 audio. For this experiment the fix was backported on a separate validation
 branch (see below).
 
+## Validation of the enablement patch
+
+- fp32, c2/c4: graph/eager texts identical (see table above).
+- **bf16, c2, `query_to_draw.wav`**: eager steady 0.079–0.093 s, graph steady
+  0.022–0.032 s, first window 0.084 s vs eager 21.3 s; both streams transcribe
+  `What is happening in this video` (`texts_match: true`).
+- Unit tests on 910B4: `pytest tests/unit_test/nemotron3_5_asr tests/unit_test/utils/test_device.py`
+  → **73 passed, 5 skipped**, including the new host-independent
+  `npu in GRAPH_CAPTURE_DEVICE_TYPES` / config-pinning test and the NPU-only
+  test asserting captured batches `[1, 2]`.
+- A second local clip (`query_to_cars.wav`, 48 kHz) still transcribes empty on
+  both eager and graph, so it only confirms graph/eager agreement, not
+  multilingual correctness. FLEURS multilingual clips remain a follow-up.
+
 ## Code changes
 
-`hereisaway/sglang-omni` branch `feat/nemotron35-asr-npu-graph`, commit
-`a4b6e27` (based on #4381's `1d3a17e`):
+`hereisaway/sglang-omni` branch `feat/nemotron35-asr-npu-graph`, commits
+`a4b6e27` and `e7bbe0f` (based on #4381's `1d3a17e`):
 
 - add `npu` to `GRAPH_CAPTURE_DEVICE_TYPES` in
   `sglang_omni/models/nemotron3_5_asr/model_runner.py`;
 - when graph capture is requested on NPU, pin `config._attn_implementation` and
   `config.encoder_config._attn_implementation` to `sdpa`, with a comment
-  explaining both the v3 dispatch and the `eager_mask` H2D copy.
+  explaining both the v3 dispatch and the `eager_mask` H2D copy;
+- update `tests/unit_test/nemotron3_5_asr/test_model_runner.py`: the NPU case now
+  expects graph execution, asserts the `sdpa` pin, adds a host-independent
+  device-type test and an NPU-only real capture test.
 
 Validation-only branch `validation/nemotron-parity-backport` carries the
 equivalent of #4445's `position_bias` change so that the transcript can be used
