@@ -21,34 +21,33 @@ XPU already has a recipe. Do not duplicate those paths.
   `0xtoward` merged [#4445](https://github.com/sgl-project/sglang-omni/pull/4445)
   at `a1af4a2e` on 2026-12-06 09:31 UTC (head `9a88a4f8`, three files,
   +70/−3). `main` is now `a1af4a2e`.
-- **#5013 is open, not draft, and rebased.** The graph-capture PR was
-  force-pushed onto `main` and marked ready for review at 2026-12-06 09:43 UTC.
-  Head `0a20ab38`, two commits, two files (+45/−5), `ahead_by=2`,
-  `behind_by=0`; GitHub reports `mergeable=true`, `mergeable_state=blocked`.
-  No labels, reviewers, reviews or comments yet.
-- **#5013 has two real red checks.** `lint` fails on the two
-  `_attn_implementation` assignments in `model_runner.py` and the two matching
-  assertions in `test_model_runner.py` (`leading-underscore-names`), plus the
-  `if` without `else` at `model_runner.py:115` (`if-else-required`).
-  `omni-ci-gate` fails with "No CI label found". Everything else that ran is
-  green; the cancelled runs are from the force push, not failures.
-- **#5013's default-on claim needs a gate.** The diff adds `npu` to
-  `GRAPH_CAPTURE_DEVICE_TYPES`, `NpuDeviceGraphBackend` is returned
-  unconditionally, and `stages.py` defaults `enable_encoder_cuda_graph=True`.
-  On torch_npu 2.9 capture raises in
-  `NemotronStreamingEncoderGraphRunner.__init__`, so the current diff does
-  change the 2.9 default and can fail startup. The PR body says it does not;
-  either add a `torch_npu >= 2.10` gate or fall back to eager. This is the main
-  review risk.
+- **#5013 is open and rebased on `main` `a1af4a2e`.** Head `9bac0c8`, three
+  commits, three files (+160/−62). The new commit adds the per-bucket capture
+  fallback, its unit test, and the pre-commit lint fixes. The PR description
+  was rewritten to present this as the first working 2.9 version, without the
+  earlier 2.9-vs-2.10 narrative.
+- **#5013 CI is green except the CI label.** On `9bac0c8`, `lint`, `quality`,
+  `build-docs`, `doc-style-test`, `cpu-ci-gate` and `xpu-ci-gate` are green;
+  only `omni-ci-gate` fails with "No CI label found". No labels, reviewers,
+  reviews or comments yet.
+- **The full encoder captures on 2.9.** On 910B4 / CANN 9.2.1 /
+  torch 2.9.0 / torch_npu 2.9.0, batches 1–4 capture with `sdpa`; graph steady
+  windows are ~0.025–0.031 s vs ~0.078–0.082 s eager, with identical text. The
+  model's post-#4445 `position_bias` SDPA path is capture-safe. The bare
+  bool-mask SDPA probe still fails 107025 and poisons the process; that legacy
+  path is not the model path. Details:
+  [docs/graph-capture-2026-12-06.md](docs/graph-capture-2026-12-06.md).
+- **The fallback is tested but is not a cure for a poisoned process.** A unit
+  test covers a failed bucket staying eager; a real 2.9 test with a forced
+  batch-2 failure captured `[1]`, marked `[2]` failed, and matched eager text.
+  A real failed NPU capture can still leave the process unusable, so the
+  fallback is best-effort for bucket-local failures.
+- **Accuracy is unchanged.** FLEURS en/de/ja/zh (4 clips/locale) reproduce the
+  #4445 table exactly: overall 0.1961 fp32 / 0.2072 bf16, with 11/16 exact
+  fp32/bf16 matches.
 - **Bookkeeping is pending.** #4385 is still open after #4445 merged; it needs
-  the parity comment and close. #4310 has no merge-status comment yet. The
-  910B4/A2 vs 910B3/A3 question is still unanswered, but #4381 merged on 910B4
-  evidence, so it should not block #5013.
-- **Parity and graph results stand.** All 16 FLEURS clips transcribe after
-  #4445; corrected fp32 parity is 0.196 overall against the GGUF 0.136. Graph
-  capture works on torch_npu 2.10 with `sdpa`: steady windows ~0.025–0.038 s
-  vs ~0.075–0.102 s eager, identical texts, fp32 c1/c2/c4 and bf16 c2
-  ([docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md)).
+  the parity comment and close. #4310 has no #4381/#4445/#5013 status comment.
+  The 910B4/A2 vs 910B3/A3 question is still unanswered.
 - **Everything here is reproducible from a fresh pod** with
   `scripts/step0/restore_env.sh` plus the commands in
   [docs/step0-report.md](docs/step0-report.md). Round 1 notes are in
@@ -64,7 +63,7 @@ The same 64 GiB pod also finished the remaining issue work:
 
 - **Lifecycle** — slot reuse (A → empty B → A), interleaved sessions, mid-stream disconnect/reconnect and socket-close cancellation all pass warm. Closing the socket during the *first-window* compile surfaces a transient 30 s `session_open_timeout` on the next session; the server self-heals, and `response.cancel` is not implemented for native transcription sessions. `scripts/step0/realtime_lifecycle.py`.
 - **M1 performance (eager, fp32)** — steady window cost is flat at ~0.07 s per 320 ms window from c1 to c4 (median 0.0758 / 0.0711 / 0.0698 s, p95 ≤ 0.0811 s); aggregate RTF 4.1x / 7.9x / 13.5x. A novel batch shape pays 14–15 s of TBE compilation on its first window. Peak host RSS 4.6 GB. `scripts/step0/bench_streaming.py`.
-- **NPU graph capture** — at Step 0 (torch_npu 2.9) capture failed at `AclmdlRICaptureEnd` 107025 ("capture model contains a stream that was not joined to the origin stream") on both dedicated and current streams. Module bisect: conv/FFN/positions/projectors capture, the SDPA attention path does not, and `eager` attention captures on its own; the full encoder then hits a host↔device copy (`aclrtMemcpy` 107030). Decision at the time: keep the documented eager fallback. **Superseded on torch_npu 2.10 with `sdpa`; see [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md).** `scripts/step0/npu_graph_probe.py`, `scripts/step0/npu_capture_encoder.py`, `scripts/step0/npu_capture_ops.py`.
+- **NPU graph capture** — at Step 0 (torch_npu 2.9) capture failed at `AclmdlRICaptureEnd` 107025 ("capture model contains a stream that was not joined to the origin stream") on both dedicated and current streams. Module bisect: conv/FFN/positions/projectors capture, the SDPA attention path does not, and `eager` attention captures on its own; the full encoder then hits a host↔device copy (`aclrtMemcpy` 107030). Decision at the time: keep the documented eager fallback. **Superseded on 2.9 with the post-#4445 `position_bias` SDPA path, and on 2.10 with `sdpa`; see [docs/graph-capture-2026-12-06.md](docs/graph-capture-2026-12-06.md) and [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md).** `scripts/step0/npu_graph_probe.py`, `scripts/step0/npu_capture_encoder.py`, `scripts/step0/npu_capture_ops.py`.
 
 Pinned stack: CANN 9.2.1, Python 3.11.18, torch 2.9.0+cpu, torch_npu 2.9.0, sglang 0.5.23 (source install with `pyproject_npu.toml`), sglang-omni `3b73fdf38` on fork branch `feat/nemotron35-asr-npu`, transformers 5.19.0, triton-ascend 3.2.0.
 
@@ -138,23 +137,24 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
     table (overall 0.196 / 0.207) and the maintainer approved CI before merge.
 - Graph-capture follow-up PR: https://github.com/sgl-project/sglang-omni/pull/5013
   - Title: `[Perf][NPU] Nemotron 3.5 ASR: enable encoder graph capture on Ascend`
-  - Status: **open, ready for review, `blocked`** (2026-12-06). Rebased onto
-    `main` `a1af4a2e` at 09:43 UTC; head `0a20ab38`, two commits, two files
-    (+45/−5), `ahead_by=2`, `behind_by=0`. No labels, reviewers, reviews or
-    comments yet. Explicitly **not** a fix for #4385 (that is #4445) or for the
-    generic NPUGraph stream issue (Ascend/pytorch#199, Ascend/op-plugin#8).
-  - Red checks: `lint` (`leading-underscore-names` on `_attn_implementation` at
-    `model_runner.py:119,120` and `test_model_runner.py:320,321`;
-    `if-else-required` at `model_runner.py:115`) and `omni-ci-gate` ("No CI
-    label found"). Everything else that ran is green.
-  - Main risk: adding `npu` to `GRAPH_CAPTURE_DEVICE_TYPES` makes capture
-    default-on, but capture still fails on torch_npu 2.9; add a version gate or
-    eager fallback before review. See
-    [docs/status-2026-12-06.md](docs/status-2026-12-06.md).
-  - Validation: fp32 c1/c2/c4 and bf16 c2 graph-vs-eager texts identical;
-    73 passed / 5 skipped on 910B4; after the rebase,
-    `test_model_runner.py` 10 passed / 4 skipped. Details and repro:
-    [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md).
+  - Status: **open, ready for review, `blocked`** (2026-12-06). Head `9bac0c8`,
+    base `main` `a1af4a2e`, three commits, three files (+160/−62). The new
+    commit adds the per-bucket capture fallback, its unit test, and the lint
+    fixes. The PR description was rewritten to present this as the first
+    working 2.9 version.
+  - CI on `9bac0c8`: `lint`, `quality`, `build-docs`, `doc-style-test`,
+    `cpu-ci-gate`, `xpu-ci-gate` green; only `omni-ci-gate` red ("No CI label
+    found"). No labels, reviewers, reviews or comments yet.
+  - Validation: full encoder capture batches 1–4 on 910B4 / 2.9.0 / CANN 9.2.1;
+    c1/c2/c4 fp32 and c2 bf16 graph-vs-eager texts identical; steady graph
+    windows ~0.025–0.031 s vs ~0.078–0.082 s eager; FLEURS WER reproduces
+    0.1961 fp32 / 0.2072 bf16. `pytest tests/unit_test/nemotron3_5_asr`:
+    62 passed, 6 skipped; the real NPU capture test passes with
+    `NEMOTRON_MODEL_PATH`.
+  - Fallback: a failed bucket stays eager; there is a unit test plus a real
+    2.9 forced-failure run. A real failed NPU capture can still poison the
+    process, so this is best-effort for bucket-local failures.
+  - Details: [docs/graph-capture-2026-12-06.md](docs/graph-capture-2026-12-06.md).
 - Step 0 status comment: https://github.com/sgl-project/sglang-omni/issues/4310#issuecomment-7038594567
 - HF/vendor inference bug: https://github.com/sgl-project/sglang-omni/issues/4385
   - Title: `[Bug][Nemotron 3.5 ASR] HF/vendor path emits blank transcripts while the GGUF reference transcribes correctly`
@@ -206,7 +206,7 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
 - [x] Finish server `/v1/realtime` validation on a host with more than the 8 GiB cgroup used in Step 0 — passed on a 64 GiB cgroup
 
 ### M1 — performance
-- [x] Decide: extend graph capture to NPU — works on torch_npu 2.10 with `sdpa` attention; the 2.9-stack failures were the v1/v2 auxiliary stream (`107025`) and `eager_mask`'s device scalar (`107030`). Track the enablement PR as the remaining step.
+- [x] Decide: extend graph capture to NPU — the full encoder captures on 2.9 and 2.10 with the post-#4445 `position_bias` SDPA path; the old 2.9 `107025` is the legacy bool-mask probe, which still fails. See [docs/graph-capture-2026-12-06.md](docs/graph-capture-2026-12-06.md).
 - [x] Measure streaming window / latency / throughput at c1 and higher concurrency — `logs/bench_fp32_c124.json`, ~0.07 s per 320 ms window, aggregate RTF 4.1x/7.9x/13.5x at c1/c2/c4
 - [x] Record SKU explicitly (910B3/A2 vs #2076's A3 reference) — every number is labelled 910B4 (A2, 32 GB HBM)
 
@@ -235,7 +235,7 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
 8. [done] File the HF/vendor Nemotron 3.5 inference bug upstream: #4385.
 9. [done] Add the native realtime lifecycle checks requested in #4310: interleaved sessions, disconnect/reconnect, cancellation during encoding, and slot reuse with different audio. Warm paths pass; cold-compile cancellation leaves a transient `session_open_timeout` documented in the report.
 10. [open] Ask @ping1jing2 to confirm whether 910B4 (A2) results are enough or 910B3 validation is needed. Still unanswered after review round 1; raise it with the approval ping.
-11. [done] M1: evaluate `NemotronStreamingEncoderGraphRunner` + `NpuDeviceGraphBackend`; capture failed on the 2.9 stack and now succeeds on torch_npu 2.10 with `sdpa` attention ([docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md)).
+11. [done] M1: evaluate `NemotronStreamingEncoderGraphRunner` + `NpuDeviceGraphBackend`; the full encoder captures on 2.9 with the post-#4445 `position_bias` path and on 2.10 with `sdpa`. The legacy bool-mask probe still fails. See [docs/graph-capture-2026-12-06.md](docs/graph-capture-2026-12-06.md).
 12. [done] M1: measure streaming window latency and throughput at c1 and higher concurrency; record the SKU explicitly (910B4).
 13. [done] M2: add/extend device-sensitive tests, Ascend CI coverage if a runner is available, and land PR #4381 with results and limitations. Merged at `4c76a6bc`; 59 passed / 5 skipped on 910B4 plus `test_device.py` 12 passed; no NPU CI runner.
 14. [done] Re-run en/de/ja/zh parity after the #4385 fix: 16/16 transcripts on both paths, overall 0.196 fp32 (GGUF 0.136). #4445 merged at `a1af4a2e`.
@@ -251,22 +251,25 @@ Filed as issue [#4385](https://github.com/sgl-project/sglang-omni/issues/4385), 
      2026-12-05 pushes (`1d3a17e`, `78adf6b`). Both PRs merged on 2026-12-06.
 18. [open] Close #4385 with the parity comment (link merged #4445 `a1af4a2e`),
     and post the #4381/#4445 merge status plus the #5013 state on #4310.
-19. [in progress] Graph-capture follow-up: PR [#5013](https://github.com/sgl-project/sglang-omni/pull/5013)
-    is open and rebased onto `main` `a1af4a2e` (head `0a20ab38`, two commits,
-    two files +45/−5). It adds `npu` to `GRAPH_CAPTURE_DEVICE_TYPES` and pins
-    NPU graph runs to `sdpa`. Fix the `lint` failures and gate the 2.9 stack
-    before asking for review. See
-    [docs/graph-capture-2026-12-05.md](docs/graph-capture-2026-12-05.md) and
+19. [done] Graph-capture follow-up: PR [#5013](https://github.com/sgl-project/sglang-omni/pull/5013)
+    is open, rebased onto `main` `a1af4a2e`, head `9bac0c8` (three commits,
+    three files +160/−62). It adds `npu` to `GRAPH_CAPTURE_DEVICE_TYPES`, pins
+    NPU graph runs to `sdpa`, and adds the per-bucket fallback. The description
+    was rewritten for the current 2.9 result. See
+    [docs/graph-capture-2026-12-06.md](docs/graph-capture-2026-12-06.md) and
     [docs/status-2026-12-06.md](docs/status-2026-12-06.md).
-20. [open] #5013: add `# noqa: leading-underscore` to the four
-    `_attn_implementation` sites and an `else: pass` (or restructure) for the
-    `if` at `model_runner.py:115`, then push and re-run `lint`.
-21. [open] #5013: add a `torch_npu >= 2.10` gate or an eager fallback for NPU
-    capture. Without it, adding `npu` to the set makes the default path capture
-    on 2.9 and fail startup, which contradicts the PR body.
+20. [done] #5013: fixed the `_attn_implementation` lint sites and the
+    `if`-without-`else`; `lint` is green on `9bac0c8`.
+21. [done] #5013: added the per-bucket eager fallback; no `torch_npu >= 2.10`
+    gate, because the model path captures on the tested 2.9 wheel. A real
+    failed capture can still poison the process, so the fallback is best-effort.
 22. [open] #5013: ask for a `run-asr-ci` (or model/stage) label to clear
     `omni-ci-gate`, and request review from `charliechenye` (merged #4381),
     `ping1jing2` (roadmap owner), and `0xtoward`/`Ratish1` (parity/graph context).
-23. [open] Long term: upstream the `position_bias` handling to Transformers so
+23. [done] #5013: 2.9 graph-vs-eager performance and FLEURS accuracy recorded.
+    c1/c2/c4 fp32 graph steady ~0.028–0.031 s vs eager ~0.078–0.082 s; c2 bf16
+    graph ~0.025 s vs eager ~0.082 s; FLEURS overall 0.1961 fp32 / 0.2072 bf16,
+    11/16 exact. See [docs/graph-capture-2026-12-06.md](docs/graph-capture-2026-12-06.md).
+24. [open] Long term: upstream the `position_bias` handling to Transformers so
     the vendored backport can be dropped, and keep pushing for an Ascend CI
     runner so NPU PRs do not depend on manual evidence.

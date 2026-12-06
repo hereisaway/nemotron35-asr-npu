@@ -3,6 +3,11 @@
 ## Conclusion
 
 Graph capture now works end to end for Nemotron 3.5 ASR on Ascend 910B4.
+The results below were taken on torch_npu 2.10. A 2026-12-06 re-test also
+captures the full encoder on torch_npu 2.9 with the post-#4445
+`position_bias` SDPA path; see
+[graph-capture-2026-12-06.md](graph-capture-2026-12-06.md).
+
 Both failures recorded in `docs/step0-report.md` are gone after moving to
 torch_npu 2.10 and keeping the encoder attention on `sdpa`:
 
@@ -108,16 +113,19 @@ branch (see below).
 ## Code changes
 
 `hereisaway/sglang-omni` branch `feat/nemotron35-asr-npu-graph`, commits
-`0cadb50` (enablement) and `0a20ab38` (tests), rebased onto `main` `a1af4a2e`:
+`0cadb50` (enablement), `0a20ab38` (tests), and `9bac0c8` (per-bucket fallback,
+fallback test, lint fixes), rebased onto `main` `a1af4a2e`:
 
 - add `npu` to `GRAPH_CAPTURE_DEVICE_TYPES` in
   `sglang_omni/models/nemotron3_5_asr/model_runner.py`;
 - when graph capture is requested on NPU, pin `config._attn_implementation` and
   `config.encoder_config._attn_implementation` to `sdpa`, with a comment
   explaining both the v3 dispatch and the `eager_mask` H2D copy;
+- capture each batch size independently; a failed bucket is logged and stays
+  eager while the other buckets keep their graphs;
 - update `tests/unit_test/nemotron3_5_asr/test_model_runner.py`: the NPU case now
   expects graph execution, asserts the `sdpa` pin, adds a host-independent
-  device-type test and an NPU-only real capture test.
+  device-type test, an NPU-only real capture test, and a failed-bucket test.
 
 Validation-only branch `validation/nemotron-parity-backport` carried the
 equivalent of #4445's `position_bias` change so that the transcript could be
@@ -126,51 +134,34 @@ branch is no longer needed and should be deleted.
 
 ## PR status
 
-Draft PR [#5013](https://github.com/sgl-project/sglang-omni/pull/5013) was
-opened on 2026-12-06 against `sgl-project/sglang-omni@main`, head
-`hereisaway:feat/nemotron35-asr-npu-graph`. It was force-pushed onto `main`
-after #4381 and #4445 merged and marked **ready for review** at 2026-12-06
-09:43 UTC: head `0a20ab38`, two commits, two files (+45/−5), `ahead_by=2`,
-`behind_by=0`. GitHub reports `mergeable=true`, `mergeable_state=blocked`;
-there are no labels, reviewers, reviews or comments yet.
+PR [#5013](https://github.com/sgl-project/sglang-omni/pull/5013) is open and
+rebased onto `main` `a1af4a2e`. Head `9bac0c8`, three commits, three files
+(+160/−62). The third commit adds the per-bucket capture fallback, its unit
+test, and the pre-commit lint fixes. The description was rewritten for the
+current 2.9 result, without the earlier 2.9-vs-2.10 narrative.
 
-The diff is now just the two graph commits (`0cadb50`, `0a20ab38`). The PR body
-states explicitly that it is **not** a fix for #4385 (fixed by #4445) or for the
-generic NPUGraph stream issue (Ascend/pytorch#199, Ascend/op-plugin#8).
+CI on `9bac0c8`:
 
-Current red checks:
+- green: `lint`, `quality`, `build-docs`, `doc-style-test`, `cpu-ci-gate`,
+  `xpu-ci-gate`, `playback-test`, `test-layout`;
+- red: `omni-ci-gate` only, "No CI label found".
 
-- `lint` — `leading-underscore-names` on `config._attn_implementation` and
-  `config.encoder_config._attn_implementation` at `model_runner.py:119,120`
-  and the two assertions at `test_model_runner.py:320,321`;
-  `if-else-required` on the `if` at `model_runner.py:115`.
-- `omni-ci-gate` — "No CI label found"; needs `run-asr-ci` or a model/stage
-  label.
+There are no labels, reviewers, reviews or comments yet. `mergeable=true`,
+`mergeable_state=blocked`.
 
-Everything else that ran is green (`quality`, `build-docs`, `doc-style-test`,
-`cpu-ci-gate`, `xpu-ci-gate`, `playback-test`, `test-layout`). The cancelled
-runs came from the force push.
+The 2.9 re-test and the fallback are documented in
+[graph-capture-2026-12-06.md](graph-capture-2026-12-06.md).
 
 ## Next steps
 
-1. Fix the four `_attn_implementation` lint sites and the missing `else`, push,
-   and re-run `lint`. Mirror what `docs/review-2026-12-05.md` did for #4381 and
-   #4445: run `black --check`, `ruff check`, `scripts/check_if_else.py` and
-   `scripts/check_leading_underscore.py` on the two changed files.
-2. Gate NPU capture on `torch_npu >= 2.10` or fall back to eager on capture
-   failure. The current diff adds `npu` to `GRAPH_CAPTURE_DEVICE_TYPES`,
-   `NpuDeviceGraphBackend` is returned unconditionally, and `stages.py` defaults
-   `enable_encoder_cuda_graph=True`; on 2.9 `NemotronStreamingEncoderGraphRunner.__init__`
-   raises during capture, so the default path does change and startup can fail.
-   The PR body's "not an unconditional change of default behaviour for 2.9" is
-   not true yet.
-3. Ask for a `run-asr-ci` (or model/stage) label so `omni-ci-gate` can pass,
+1. Ask for a `run-asr-ci` (or model/stage) label so `omni-ci-gate` can pass,
    then request review from `charliechenye`, `ping1jing2`, and
    `0xtoward`/`Ratish1`.
-4. Add a small fallback test: mock a capture failure and assert the runner logs
-   and continues eager. The existing host-independent test only asserts `npu`
-   is in the set and the `sdpa` pin.
-5. Do not block on the 910B3/A3 question: #4381 already merged on 910B4
-   evidence. Mention the SKU in the review ping and ask once whether A3
-   validation is required for #4310.
-6. Keep the review pings on #4385/#4310 moving; those are bookkeeping, not code.
+2. Close #4385 with the parity comment and post the #4381/#4445/#5013 status on
+   #4310.
+3. Do not block on the 910B3/A3 question: #4381 merged on 910B4 evidence.
+   Mention the SKU in the review ping and ask once whether A3 validation is
+   required for #4310.
+4. After #5013 merges, delete `validation/nemotron-parity-backport`.
+5. Long term: upstream the `position_bias` handling to Transformers and keep
+   pushing for an Ascend CI runner.
